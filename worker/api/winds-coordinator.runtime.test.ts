@@ -2,9 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { build } from 'esbuild';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { join } from 'node:path';
-await import('../weather-coordinator/runtime-tooling');
-const miniflarePackage = 'miniflare';
-const { Miniflare } = await import(miniflarePackage);
+import { createWorkerTestRuntime } from '../weather-coordinator/runtime-tooling';
 interface WorkerFetcher { fetch(url: string, init?: RequestInit): Promise<Response>; }
 interface Runtime { dispatchFetch(url: string, init?: RequestInit): Promise<Response>; getWorker(name: string): Promise<WorkerFetcher>; dispose(): Promise<void>; }
 let runtime: Runtime;
@@ -21,15 +19,14 @@ beforeAll(async () => {
     build({ entryPoints: ['worker/weather-coordinator/runtime-harness.ts'], outfile: coordinatorBundle, bundle: true, format: 'esm', platform: 'browser', target: 'es2022' }),
     build({ entryPoints: ['worker/api/runtime-harness.ts'], outfile: navlogBundle, bundle: true, format: 'esm', platform: 'browser', target: 'es2022' })
   ]);
-  runtime = new Miniflare({
+  runtime = createWorkerTestRuntime({
     workers: [
       { name: 'navlog', scriptPath: navlogBundle, modules: true, compatibilityDate: '2026-09-21', bindings: { APP_ENV: 'development' }, serviceBindings: { AWC_COORDINATOR_API: 'weather-coordinator' } },
       { name: 'weather-coordinator', scriptPath: coordinatorBundle, modules: true, compatibilityDate: '2026-09-21', durableObjects: { WEATHER_BUDGET: { className: 'WeatherBudgetTestCoordinator', useSQLite: true, unsafeUniqueKey: 'awc-budget-v1' } } },
       { name: 'navlog-production', scriptPath: navlogBundle, modules: true, compatibilityDate: '2026-09-21', bindings: { APP_ENV: 'production' }, serviceBindings: { AWC_COORDINATOR_API: 'weather-coordinator-production' } },
       { name: 'weather-coordinator-production', scriptPath: coordinatorBundle, modules: true, compatibilityDate: '2026-09-21', durableObjects: { WEATHER_BUDGET: { className: 'WeatherBudgetTestCoordinator', useSQLite: true, unsafeUniqueKey: 'awc-budget-production-test-v1' } } }
     ],
-    defaultWorker: 'navlog',
-    durableObjectsPersist: join(tempDir, 'do')
+    resourcePersistencePath: join(tempDir, 'state')
   }) as Runtime;
   coordinator = await runtime.getWorker('weather-coordinator');
   productionApi = await runtime.getWorker('navlog-production');

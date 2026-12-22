@@ -1,8 +1,6 @@
-import { createRequire } from 'node:module';
-import { dirname, join } from 'node:path';
+import { convertV4MiniflareOptions, Miniflare, type V4MiniflareOptions } from 'miniflare';
 
-// Reuse the newer workerd binary already installed with Wrangler so local
-// runtime tests support the repository's deployment compatibility date.
-const require = createRequire(import.meta.url);
-const wranglerRoot = dirname(require.resolve('wrangler/package.json'));
-process.env.MINIFLARE_WORKERD_PATH ??= join(wranglerRoot, '..', 'workerd', 'bin', 'workerd');
+// Keep the fixture's worker bindings and module layout while using Miniflare 5.
+export function createWorkerTestRuntime(options: V4MiniflareOptions) {
+  return new Miniflare(convertV4MiniflareOptions(options));
+}
